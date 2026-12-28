@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSession } from './SessionContext'
-import HangmanCanvas from './HangmanCanvas'
-import { fetchWord, fetchHint } from './words'
+import { generateWord, getHint } from './words'
 import { calcScore, loadScores, saveScore } from './score'
 
 const MAX_WRONG = 6
@@ -15,19 +14,76 @@ export default function Hangman() {
   const [letter, setLetter] = useState('')
   const [guess, setGuess] = useState('')
 
+  // Drawing code from the starter file
+  const canvasRef = useRef(null)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+
+    // Reset canvas before each redraw
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = "#2c3e50";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+
+    // Helper for straight lines
+    const drawLine = (startX, startY, endX, endY) => {
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+    };
+
+    // 0. Gallows (always visible)
+    drawLine(20, 230, 120, 230); // Base
+    drawLine(50, 230, 50, 20); // Vertical pole
+    drawLine(50, 20, 150, 20); // Top beam
+    drawLine(150, 20, 150, 50); // Rope
+
+    // 1. Head
+    if (round.wrong >= 1) {
+      ctx.beginPath();
+      ctx.arc(150, 70, 20, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2. Body
+    if (round.wrong >= 2) {
+      drawLine(150, 90, 150, 150);
+    }
+
+    // 3. Left Arm
+    if (round.wrong >= 3) {
+      drawLine(150, 110, 120, 135);
+    }
+
+    // 4. Right Arm
+    if (round.wrong >= 4) {
+      drawLine(150, 110, 180, 135);
+    }
+
+    // 5. Left Leg
+    if (round.wrong >= 5) {
+      drawLine(150, 150, 125, 190);
+    }
+
+    // 6. Right Leg
+    if (round.wrong >= 6) {
+      drawLine(150, 150, 175, 190);
+    }
+  }, [round.wrong])
+
   useEffect(() => {
     const controller = new AbortController()
     async function start() {
+      const word = generateWord()
       try {
-        const word = await fetchWord(controller.signal)
-        try {
-          const hint = await fetchHint(word, controller.signal)
-          setRound({ ...NEW_ROUND, word, hint, status: 'ready' })
-        } catch (err) {
-          if (err.name !== 'AbortError') setRound({ ...NEW_ROUND, word, status: 'nohint' })
-        }
-      } catch {
-        // aborted: a newer round or logout replaced this request
+        const hint = await getHint(word, controller.signal)
+        setRound({ ...NEW_ROUND, word, hint, status: 'ready' })
+      } catch (err) {
+        // AbortError means a newer round or logout replaced this request
+        if (err.name !== 'AbortError') setRound({ ...NEW_ROUND, word, status: 'nohint' })
       }
     }
     start()
@@ -81,7 +137,7 @@ export default function Hangman() {
   return (
     <main className="panel game">
       <header>
-        <HangmanCanvas wrong={wrong} />
+        <canvas width={200} height={200} ref={canvasRef} role="img" aria-label={`${wrong} of 6 body parts drawn`} />
         <div aria-live="polite">
           {status === 'loading' && <p>Loading word and hint…</p>}
           {status === 'ready' && <p>Hint: {hint || 'Playing without a hint.'}</p>}
